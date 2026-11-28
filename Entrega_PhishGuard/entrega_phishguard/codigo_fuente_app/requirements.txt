@@ -1,0 +1,10 @@
+# Versión de scikit-learn fijada: los .pkl de models/ se entrenaron con 1.9.1.
+# Con otra versión pueden no cargar (en local ni en Render).
+pandas
+numpy
+scikit-learn==1.9.1
+joblib
+streamlit
+matplotlib
+seaborn
+tldextract
