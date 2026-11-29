@@ -1,0 +1,16 @@
+{
+  "svm_rbf": {
+    "nombre": "SVM Gaussiano (RBF)",
+    "accuracy": 0.9668937388814163,
+    "precision": 0.8427689830963241,
+    "recall": 0.9466546112115732,
+    "f1": 0.8916962384669979
+  },
+  "red_neuronal": {
+    "nombre": "Red Neuronal Keras (32-16-1)",
+    "accuracy": 0.9556558337310713,
+    "precision": 0.7802734375,
+    "recall": 0.9632308619650392,
+    "f1": 0.8621526841111411
+  }
+}
