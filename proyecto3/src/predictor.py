@@ -28,7 +28,7 @@ from src.extractor import extract_features_from_url, normalizar_url, resumen_url
 # Silencia los mensajes informativos de TensorFlow en la consola.
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
-UMBRAL = 0.5        # predict() devuelve P(phishing); clase 1 si P >= 0.5
+UMBRAL_POR_DEFECTO = 0.5   # se usa solo si metricas.json no trae el umbral de la red
 
 # Solo se muestran como referencia en la app; los modelos NO las usan.
 PALABRAS_SENSIBLES = ["login", "verify", "secure", "account", "update", "bank",
@@ -74,6 +74,19 @@ def leer_metricas() -> dict:
     return json.loads(config.RUTA_METRICAS.read_text(encoding="utf-8"))
 
 
+def umbral_red() -> float:
+    """
+    Umbral de decisión de la red: P(phishing) >= umbral → clase 1.
+    Se elige en el notebook (sección 3.10) sobre el conjunto de VALIDACIÓN
+    y se exporta en metricas.json["red_neuronal"]["umbral"]; así la app usa
+    exactamente la misma regla con la que se reportaron las métricas.
+    """
+    try:
+        return float(leer_metricas()["red_neuronal"]["umbral"])
+    except (KeyError, TypeError, ValueError):
+        return UMBRAL_POR_DEFECTO
+
+
 # ==============================================================================
 # Resultado
 # ==============================================================================
@@ -87,6 +100,7 @@ class ResultadoDual:
     clase_nn: int
     prob_clase_1: float                # P(phishing) que entrega model.predict()
     probabilidad_mostrada: float       # probabilidad de la CLASE PREDICHA: p si es 1, 1 − p si es 0
+    umbral: float                      # umbral de decisión aplicado a P(phishing)
     coinciden: bool | None             # None si falta el SVM
     resumen: dict = field(default_factory=dict)
     palabras_sensibles: list = field(default_factory=list)
@@ -108,8 +122,9 @@ def predecir_dual(url: str) -> ResultadoDual:
     X_scaled = cargar_scaler().transform(X)            # ndarray 1 x 22
 
     # 3) Red neuronal: predict() devuelve la probabilidad de la clase 1 (phishing)
+    umbral = umbral_red()
     prob_1 = float(cargar_red().predict(X_scaled, verbose=0)[0][0])
-    clase_nn = 1 if prob_1 >= UMBRAL else 0
+    clase_nn = 1 if prob_1 >= umbral else 0
     prob_mostrada = prob_1 if clase_nn == 1 else 1.0 - prob_1
 
     # 4) Modelo tradicional: SVM gaussiano RBF (solo la clase)
@@ -126,6 +141,7 @@ def predecir_dual(url: str) -> ResultadoDual:
         clase_nn=clase_nn,
         prob_clase_1=prob_1,
         probabilidad_mostrada=prob_mostrada,
+        umbral=umbral,
         coinciden=None if clase_svm is None else (clase_svm == clase_nn),
         resumen=resumen_url(url),
         palabras_sensibles=[w for w in PALABRAS_SENSIBLES if w in url.lower()],
@@ -139,4 +155,4 @@ if __name__ == "__main__":
               "https://bancopichincha-seguridad.webcindario.com/login.php?id=8823"]:
         r = predecir_dual(u)
         print(u, "→ SVM:", r.clase_svm, "| Red:", r.clase_nn,
-              f"(P(phishing)={r.prob_clase_1:.3f})", "| coinciden:", r.coinciden)
+              f"(P(phishing)={r.prob_clase_1:.3f}, umbral {r.umbral:.2f})", "| coinciden:", r.coinciden)

@@ -35,12 +35,15 @@ proyecto3/
 
 ```text
 URL → extractor.py (22 variables) → scaler.joblib → ┬→ modelo_tradicional.joblib → clase SVM
-                                                     └→ modelo_red.keras.predict() → P(phishing) → clase (umbral 0.5)
+                                                     └→ modelo_red.keras.predict() → P(phishing) → clase (P ≥ umbral)
 ```
 
 La URL pasa por **el mismo preprocesamiento del entrenamiento**, cargado desde los archivos exportados: mismas 22 variables, mismo orden y mismo `StandardScaler`.
 
-La red muestra la **probabilidad de la clase predicha**: `p` si predice phishing y `1 − p` si predice benigna, donde `p = predict()`.
+La red muestra la **probabilidad de phishing `p` que entrega `predict()`**, con una marca en el **umbral de decisión**: si `p ≥ umbral` la clase es phishing. También indica la probabilidad de la clase predicha (`p` o `1 − p`).
+
+### Umbral de decisión de la red
+El umbral **no está escrito en el código**: se elige en el notebook (sección 3.10) sobre el **conjunto de validación** de la red, sin usar el 20 % de prueba, maximizando el F1 de la clase phishing. Se exporta en `models/metricas.json` (`red_neuronal.umbral`) y la app lo lee de ahí. Si el archivo no lo trae, la app usa 0.5.
 
 ## 🚀 Instalación y ejecución (local)
 

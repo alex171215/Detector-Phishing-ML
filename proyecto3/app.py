@@ -20,7 +20,7 @@ import json
 import streamlit as st
 
 from src import config
-from src.predictor import ETIQUETAS, estado_modelos, leer_metricas, predecir_dual
+from src.predictor import ETIQUETAS, estado_modelos, leer_metricas, predecir_dual, umbral_red
 
 # ==============================================================================
 # CONFIGURACIÓN DE PÁGINA
@@ -202,6 +202,10 @@ details.faq p{margin:12px 0 0;color:#2b3550;line-height:1.7;font-size:.97rem;}
 .stFormSubmitButton > button, .stFormSubmitButton > button[kind="primaryFormSubmit"]{background:var(--blue) !important;color:#fff !important;border:none !important;
   border-radius:10px !important;font-weight:700 !important;padding:14px 20px !important;}
 .stFormSubmitButton > button:hover{background:var(--blue-d) !important;}
+.meter-wrap{position:relative;margin-top:26px;}
+.meter-wrap .mark{position:absolute;top:-5px;height:22px;width:3px;background:var(--navy);border-radius:2px;}
+.meter-wrap .mark span{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-size:.72rem;font-weight:700;color:var(--navy);white-space:nowrap;}
+.win{display:inline-block;background:#fff4cc;color:#7a5b00;border:1px solid #f0d47a;border-radius:999px;padding:2px 10px;font-size:.75rem;font-weight:700;margin-left:8px;vertical-align:middle;}
 .mnote{font-size:.83rem;color:var(--muted);margin-top:14px;line-height:1.55;}
 .det{margin-top:22px;}
 .det .res-grid{grid-template-columns:repeat(3,1fr);}
@@ -314,8 +318,9 @@ if current_page == "analizar":
         ("🚨 Falso PayPal", "https://paypa1-verify-account.weebly.com/"),
         ("✅ Pichincha", "https://www.bancopichincha.com/"),
         ("✅ ESPE", "https://www.espe.edu.ec/"),
+        ("⚖️ IP con login", "http://192.168.0.10/admin/login.php"),
     ]
-    for col, (label, url) in zip(st.columns(4), examples):
+    for col, (label, url) in zip(st.columns(len(examples)), examples):
         with col:
             st.button(label, key=f"ex_{label}", on_click=set_sample_url, args=(url,), width="stretch")
 
@@ -330,14 +335,17 @@ if current_page == "analizar":
         with st.spinner("Analizando con la red neuronal y el SVM gaussiano..."):
             r = predecir_dual(raw_url)
 
-        # Barra de la red: probabilidad de la CLASE PREDICHA (p si es 1, 1 − p si es 0)
+        # Barra de la red: P(phishing) que entrega predict(), con la marca del umbral
         es_ph = r.clase_nn == 1
         color = "var(--bad)" if es_ph else "var(--ok)"
-        barra = (f'<div class="prob-lbl"><span>Probabilidad de la clase predicha ({ETIQUETAS[r.clase_nn]})</span>'
-                 f'<b>{r.probabilidad_mostrada*100:.1f}%</b></div>'
-                 f'<div class="meter" style="margin:0"><div style="width:{r.probabilidad_mostrada*100:.1f}%;background:{color};"></div></div>')
-        nota_red = (f"Salida de <code>model.predict()</code>: P(phishing) = {r.prob_clase_1:.4f}. "
-                    f"Umbral 0.5 → clase {r.clase_nn}.")
+        p100, u100 = r.prob_clase_1 * 100, r.umbral * 100
+        barra = (f'<div class="prob-lbl"><span>Probabilidad de phishing según <code>predict()</code></span>'
+                 f'<b>{p100:.1f}%</b></div>'
+                 f'<div class="meter-wrap"><div class="meter" style="margin:0"><div style="width:{p100:.1f}%;background:{color};"></div></div>'
+                 f'<div class="mark" style="left:calc({u100:.1f}% - 1.5px)"><span>umbral {r.umbral:.2f}</span></div></div>')
+        comp = "≥" if es_ph else "<"
+        nota_red = (f"P(phishing) = {r.prob_clase_1:.4f} {comp} umbral {r.umbral:.2f} → clase {r.clase_nn} "
+                    f"({ETIQUETAS[r.clase_nn]}). Probabilidad de la clase predicha: {r.probabilidad_mostrada*100:.1f}%.")
         nota_svm = "Clase obtenida con <code>.predict()</code> sobre las mismas 22 variables escaladas con <code>scaler.joblib</code>."
 
         md(banner_consenso(r.coinciden))
@@ -379,7 +387,7 @@ if current_page == "analizar":
       <div class="steps">
         <div class="step"><div class="n">1</div><h4>Extracción</h4><p>La URL se convierte en las mismas 22 variables numéricas del dataset (longitudes, conteos de caracteres, proporciones y entropía).</p></div>
         <div class="step"><div class="n">2</div><h4>Mismo preprocesamiento</h4><p>Las 22 variables se escalan con el <code>StandardScaler</code> exportado desde el notebook (<code>scaler.joblib</code>), el mismo con que se entrenaron ambos modelos.</p></div>
-        <div class="step"><div class="n">3</div><h4>Dos predicciones</h4><p>El SVM gaussiano da la clase predicha; la red neuronal da la probabilidad de phishing con <code>predict()</code> y la clase con umbral 0.5.</p></div>
+        <div class="step"><div class="n">3</div><h4>Dos predicciones</h4><p>El SVM gaussiano da la clase predicha; la red neuronal da la probabilidad de phishing con <code>predict()</code> y la clase al compararla con su umbral de decisión (elegido en validación).</p></div>
       </div></div>
     <div class="sec" id="que-no"><h2>¿Qué no puede revelar?</h2>
       <table class="tbl">
@@ -389,7 +397,8 @@ if current_page == "analizar":
       </table></div>
     <div class="sec" id="faq"><h2>Preguntas frecuentes</h2>
       <details class="faq"><summary>¿Por qué no se muestra la probabilidad del SVM?</summary><p>El enunciado pide la clase predicha por el modelo tradicional y la probabilidad que entrega la red neuronal con <code>predict()</code>. La red, con salida sigmoide, devuelve directamente la probabilidad de la clase 1 (phishing).</p></details>
-      <details class="faq"><summary>¿Qué probabilidad muestra la barra de la red?</summary><p>La de la clase predicha: si la red predice phishing muestra p; si predice benigna muestra 1 − p, donde p es la salida de <code>predict()</code>.</p></details>
+      <details class="faq"><summary>¿Qué muestra la barra de la red?</summary><p>La probabilidad de phishing p que entrega <code>predict()</code>. La marca vertical es el umbral de decisión: si p lo alcanza, la clase es phishing; si no, benigna. Debajo se indica también la probabilidad de la clase predicha (p o 1 − p).</p></details>
+      <details class="faq"><summary>¿Por qué el umbral de la red no es 0.5?</summary><p>La red se entrenó con <code>class_weight='balanced'</code>, que la hace muy sensible al phishing y genera muchas falsas alarmas con 0.5. En el notebook (sección 3.10) se eligió el umbral que maximiza el F1 en el conjunto de validación, sin usar los datos de prueba, y se exportó en <code>metricas.json</code>. La app aplica exactamente ese umbral.</p></details>
       <details class="faq"><summary>¿De dónde salen las métricas?</summary><p>De <code>models/metricas.json</code>, exportado desde el notebook con el 20 % de prueba (23.047 URLs). La app las lee del archivo; no están escritas a mano.</p></details>
     </div>
     """)
@@ -417,24 +426,28 @@ elif current_page == "modelos":
         <li><strong>Arquitectura:</strong> 22 entradas → Dense(32, ReLU) → Dropout(0.2) → Dense(16, ReLU) → Dropout(0.2) → Dense(1, sigmoid).</li>
         <li><strong>Regularización:</strong> L2(0.001) en las capas ocultas + Dropout(0.2).</li>
         <li><strong>Entrenamiento:</strong> Adam, <code>binary_crossentropy</code>, <code>class_weight='balanced'</code>, <code>batch_size=64</code>.</li>
-        <li><strong>Épocas:</strong> {esc(mejor_ep)} (mínimo de la pérdida de validación), reentrenada con el 100 % de los datos.</li></ul></div>
+        <li><strong>Épocas:</strong> {esc(mejor_ep)} (mínimo de la pérdida de validación), reentrenada con el 100 % de los datos.</li>
+        <li><strong>Umbral de decisión:</strong> {umbral_red():.2f} sobre P(phishing), elegido en validación (notebook, sección 3.10).</li></ul></div>
     </div>
     """)
 
     # ---------------- Tabla de métricas (leída de metricas.json) ----------------
     metricas = leer_metricas()
     orden = [("svm_rbf", NOMBRE_SVM), ("red_neuronal", NOMBRE_RED)]
-    claves = [c for c, _ in orden] + [c for c in metricas if c not in dict(orden)]
+    claves = [c for c, _ in orden] + [c for c, v in metricas.items()
+                                      if c not in dict(orden) and isinstance(v, dict)]
     filas = ""
     for clave in claves:
         m = metricas.get(clave)
+        m = m if isinstance(m, dict) else None
         nombre = (m or {}).get("nombre") or dict(orden).get(clave, clave)
         if m:
             celdas = "".join(f"<td>{float(m[k]):.4f}</td>" if k in m else "<td>—</td>"
                              for k in ("accuracy", "precision", "recall", "f1"))
         else:
             celdas = '<td colspan="4" style="color:var(--muted)">Pendiente: aún no está en metricas.json</td>'
-        filas += f"<tr><td>{esc(nombre)}</td>{celdas}</tr>"
+        trofeo = '<span class="win">🏆 Ganador</span>' if (m or {}).get("ganador") else ""
+        filas += f"<tr><td>{esc(nombre)}{trofeo}</td>{celdas}</tr>"
 
     fuente = ("Leídas de <code>proyecto3/models/metricas.json</code> (exportado desde el notebook, Parte 3)."
               if metricas else "⏳ <code>proyecto3/models/metricas.json</code> todavía no existe: se genera en la Parte 3 del notebook.")
