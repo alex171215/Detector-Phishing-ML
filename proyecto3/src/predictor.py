@@ -77,7 +77,7 @@ def leer_metricas() -> dict:
 def umbral_red() -> float:
     """
     Umbral de decisión de la red: P(phishing) >= umbral → clase 1.
-    Se elige en el notebook (sección 3.10) sobre el conjunto de VALIDACIÓN
+    Se elige en el notebook (sección 3.6) sobre el conjunto de VALIDACIÓN
     y se exporta en metricas.json["red_neuronal"]["umbral"]; así la app usa
     exactamente la misma regla con la que se reportaron las métricas.
     """

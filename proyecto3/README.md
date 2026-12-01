@@ -43,7 +43,14 @@ La URL pasa por **el mismo preprocesamiento del entrenamiento**, cargado desde l
 La red muestra la **probabilidad de phishing `p` que entrega `predict()`**, con una marca en el **umbral de decisión**: si `p ≥ umbral` la clase es phishing. También indica la probabilidad de la clase predicha (`p` o `1 − p`).
 
 ### Umbral de decisión de la red
-El umbral **no está escrito en el código**: se elige en el notebook (sección 3.10) sobre el **conjunto de validación** de la red, sin usar el 20 % de prueba, maximizando el F1 de la clase phishing. Se exporta en `models/metricas.json` (`red_neuronal.umbral`) y la app lo lee de ahí. Si el archivo no lo trae, la app usa 0.5.
+El umbral **no está escrito en el código**: se elige en el notebook consolidado (`notebooks/Proyecto3_Redes_Neuronales.ipynb`, sección 3.6) sobre el **conjunto de validación** de la red, sin usar el 20 % de prueba, maximizando el F1 de la clase phishing (`umbral = 0.80`). Se exporta en `models/metricas.json` (`red_neuronal.umbral`) y la app lo lee de ahí. Si el archivo no lo trae, la app usa 0.5.
+
+### Resultados finales en el 20 % de prueba (23.047 URLs)
+| Modelo | Accuracy | Precision | Recall | F1-Score |
+| :--- | :---: | :---: | :---: | :---: |
+| **SVM Gaussiano (RBF)** | 96,69 % | 84,28 % | **94,67 %** | 89,17 % |
+| **Red Neuronal Keras (umbral 0.50)** | 95,57 % | 78,03 % | 96,32 % | 86,22 % |
+| **Red Neuronal Keras (umbral 0.80) 🏆** | **97,42 %** | **89,78 %** | 92,65 % | **91,19 %** |
 
 ## 🚀 Instalación y ejecución (local)
 

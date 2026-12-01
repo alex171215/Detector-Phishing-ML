@@ -398,7 +398,7 @@ if current_page == "analizar":
     <div class="sec" id="faq"><h2>Preguntas frecuentes</h2>
       <details class="faq"><summary>¿Por qué no se muestra la probabilidad del SVM?</summary><p>El enunciado pide la clase predicha por el modelo tradicional y la probabilidad que entrega la red neuronal con <code>predict()</code>. La red, con salida sigmoide, devuelve directamente la probabilidad de la clase 1 (phishing).</p></details>
       <details class="faq"><summary>¿Qué muestra la barra de la red?</summary><p>La probabilidad de phishing p que entrega <code>predict()</code>. La marca vertical es el umbral de decisión: si p lo alcanza, la clase es phishing; si no, benigna. Debajo se indica también la probabilidad de la clase predicha (p o 1 − p).</p></details>
-      <details class="faq"><summary>¿Por qué el umbral de la red no es 0.5?</summary><p>La red se entrenó con <code>class_weight='balanced'</code>, que la hace muy sensible al phishing y genera muchas falsas alarmas con 0.5. En el notebook (sección 3.10) se eligió el umbral que maximiza el F1 en el conjunto de validación, sin usar los datos de prueba, y se exportó en <code>metricas.json</code>. La app aplica exactamente ese umbral.</p></details>
+      <details class="faq"><summary>¿Por qué el umbral de la red no es 0.5?</summary><p>La red se entrenó con <code>class_weight='balanced'</code>, que la hace muy sensible al phishing y genera muchas falsas alarmas con 0.5. En el notebook (sección 3.6) se eligió el umbral que maximiza el F1 en el conjunto de validación, sin usar los datos de prueba, y se exportó en <code>metricas.json</code>. La app aplica exactamente ese umbral.</p></details>
       <details class="faq"><summary>¿De dónde salen las métricas?</summary><p>De <code>models/metricas.json</code>, exportado desde el notebook con el 20 % de prueba (23.047 URLs). La app las lee del archivo; no están escritas a mano.</p></details>
     </div>
     """)
@@ -427,7 +427,7 @@ elif current_page == "modelos":
         <li><strong>Regularización:</strong> L2(0.001) en las capas ocultas + Dropout(0.2).</li>
         <li><strong>Entrenamiento:</strong> Adam, <code>binary_crossentropy</code>, <code>class_weight='balanced'</code>, <code>batch_size=64</code>.</li>
         <li><strong>Épocas:</strong> {esc(mejor_ep)} (mínimo de la pérdida de validación), reentrenada con el 100 % de los datos.</li>
-        <li><strong>Umbral de decisión:</strong> {umbral_red():.2f} sobre P(phishing), elegido en validación (notebook, sección 3.10).</li></ul></div>
+        <li><strong>Umbral de decisión:</strong> {umbral_red():.2f} sobre P(phishing), elegido en validación (notebook, sección 3.6).</li></ul></div>
     </div>
     """)
 
@@ -478,7 +478,9 @@ elif current_page == "modelos":
 
     img = config.DIR_NOTEBOOKS / "curvas_perdida_modelos.png"
     if img.exists():
-        md('<div class="sec"><h2>Curvas de pérdida y accuracy</h2></div>')
+        md('<div class="sec"><h2>Curvas de pérdida y accuracy (contraste umbral 0.50 vs 0.80)</h2>'
+           '<p>La pérdida de validación es invariante al umbral de decisión y define la arquitectura ganadora (Modelo 1: 32-16-1 en la época 44), '
+           'mientras que el umbral 0.80 eleva y estabiliza la exactitud por encima del 97,4 %.</p></div>')
         st.image(str(img), width="stretch")
 
 # ==============================================================================
