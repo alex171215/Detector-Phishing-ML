@@ -7,10 +7,20 @@
     "f1": 0.8916962384669979
   },
   "red_neuronal": {
-    "nombre": "Red Neuronal Keras (32-16-1)",
+    "nombre": "Red Neuronal Keras (32-16-1) · umbral 0.80",
+    "accuracy": 0.9742265804660043,
+    "precision": 0.8977803738317757,
+    "recall": 0.9264617239300783,
+    "f1": 0.9118955799466034,
+    "umbral": 0.8,
+    "ganador": true
+  },
+  "red_neuronal_umbral_05": {
+    "nombre": "Red Neuronal Keras (32-16-1) · umbral 0.50 (referencia)",
     "accuracy": 0.9556558337310713,
     "precision": 0.7802734375,
     "recall": 0.9632308619650392,
-    "f1": 0.8621526841111411
+    "f1": 0.8621526841111411,
+    "umbral": 0.5
   }
 }

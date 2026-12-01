@@ -30,7 +30,10 @@ from tensorflow.keras import layers, regularizers
 tf.config.threading.set_intra_op_parallelism_threads(cores)
 tf.config.threading.set_inter_op_parallelism_threads(max(1, cores // 4))
 
-from proyecto3.src import config
+try:
+    from src import config
+except ModuleNotFoundError:
+    from proyecto3.src import config
 
 # Paleta de colores oficial del curso RDA3
 AZUL, NAVY, GRIS, CORAL = "#49A0D6", "#152F75", "#878787", "#FF6849"
@@ -74,55 +77,27 @@ def main():
     n_features = len(config.FEATURES)
     l2_reg = regularizers.l2(config.L2_PENALTY)
     dropout_rate = config.DROPOUT_RATE
-    
-    def construir_modelo_1():
-        # Modelo 1: 32 -> 16 -> 1 con Dropout y L2 (1.281 parámetros)
-        keras.utils.set_random_seed(config.RANDOM_STATE)
-        m = keras.Sequential([
-            keras.Input(shape=(n_features,)),
-            layers.Dense(32, activation="relu", kernel_regularizer=l2_reg),
-            layers.Dropout(dropout_rate),
-            layers.Dense(16, activation="relu", kernel_regularizer=l2_reg),
-            layers.Dropout(dropout_rate),
-            layers.Dense(1, activation="sigmoid"),
-        ], name="Modelo_1_Embudo_32_16")
-        m.compile(optimizer="adam", loss="binary_crossentropy", metrics=["accuracy"])
-        return m
 
-    def construir_modelo_2():
-        # Modelo 2: 32 -> 16 -> 8 -> 1 con Dropout y L2 (1.409 parámetros)
+    def construir_modelo(arquitectura, nombre_interno):
+        """Construye un modelo Sequential reproducible con Dropout y L2."""
         keras.utils.set_random_seed(config.RANDOM_STATE)
-        m = keras.Sequential([
-            keras.Input(shape=(n_features,)),
-            layers.Dense(32, activation="relu", kernel_regularizer=l2_reg),
-            layers.Dropout(dropout_rate),
-            layers.Dense(16, activation="relu", kernel_regularizer=l2_reg),
-            layers.Dropout(dropout_rate),
-            layers.Dense(8, activation="relu", kernel_regularizer=l2_reg),
-            layers.Dropout(dropout_rate),
-            layers.Dense(1, activation="sigmoid"),
-        ], name="Modelo_2_Embudo_32_16_8")
-        m.compile(optimizer="adam", loss="binary_crossentropy", metrics=["accuracy"])
-        return m
-
-    def construir_modelo_3():
-        # Modelo 3: 64 -> 32 -> 1 con Dropout y L2 (3.585 parámetros)
-        keras.utils.set_random_seed(config.RANDOM_STATE)
-        m = keras.Sequential([
-            keras.Input(shape=(n_features,)),
-            layers.Dense(64, activation="relu", kernel_regularizer=l2_reg),
-            layers.Dropout(dropout_rate),
-            layers.Dense(32, activation="relu", kernel_regularizer=l2_reg),
-            layers.Dropout(dropout_rate),
-            layers.Dense(1, activation="sigmoid"),
-        ], name="Modelo_3_Capacidad_64_32")
-        m.compile(optimizer="adam", loss="binary_crossentropy", metrics=["accuracy"])
+        capas = [keras.Input(shape=(n_features,))]
+        for neuronas in arquitectura:
+            capas.append(layers.Dense(neuronas, activation="relu", kernel_regularizer=l2_reg))
+            capas.append(layers.Dropout(dropout_rate))
+        capas.append(layers.Dense(1, activation="sigmoid"))
+        m = keras.Sequential(capas, name=nombre_interno)
+        m.compile(
+            optimizer="adam",
+            loss="binary_crossentropy",
+            metrics=["accuracy", keras.metrics.BinaryAccuracy(threshold=0.80, name="acc_080")],
+        )
         return m
 
     constructores = [
-        ("Modelo 1: Embudo 32 → 16", construir_modelo_1),
-        ("Modelo 2: Embudo 32 → 16 → 8", construir_modelo_2),
-        ("Modelo 3: Mayor Capacidad 64 → 32", construir_modelo_3),
+        ("Modelo 1: Embudo 32 → 16", lambda: construir_modelo([32, 16], "Modelo_1_Embudo_32_16")),
+        ("Modelo 2: Embudo 32 → 16 → 8", lambda: construir_modelo([32, 16, 8], "Modelo_2_Embudo_32_16_8")),
+        ("Modelo 3: Mayor Capacidad 64 → 32", lambda: construir_modelo([64, 32], "Modelo_3_Capacidad_64_32")),
     ]
     
     historiales = {}
@@ -165,43 +140,47 @@ def main():
     print("\n=== TABLA COMPARATIVA DE ARQUITECTURAS ===")
     print(df_comp.to_string(index=False))
     
-    # 6. Graficar las Curvas de Pérdida y Accuracy (2 filas x 3 columnas)
-    print("\nGenerando gráficas de Pérdida y Accuracy vs Época...")
-    fig, axes = plt.subplots(2, 3, figsize=(18, 9), sharex=True)
+    # 6. Graficar las Curvas de Pérdida y Accuracy (2x4 contrastando umbral 0.50 vs 0.80)
+    print("\nGenerando gráficas 2x4 de Pérdida y Accuracy vs Época (0.50 vs 0.80)...")
+    paneles_2x4 = [
+        ("Modelo 1: 32 → 16\n(Umbral 0.50 · Base)", historiales["Modelo 1: Embudo 32 → 16"], "accuracy", "val_accuracy"),
+        ("Modelo 1: 32 → 16\n(Umbral 0.80 · Ganador)", historiales["Modelo 1: Embudo 32 → 16"], "acc_080", "val_acc_080"),
+        ("Modelo 2: 32 → 16 → 8\n(Umbral 0.80)", historiales["Modelo 2: Embudo 32 → 16 → 8"], "acc_080", "val_acc_080"),
+        ("Modelo 3: 64 → 32\n(Umbral 0.80)", historiales["Modelo 3: Mayor Capacidad 64 → 32"], "acc_080", "val_acc_080"),
+    ]
+    fig, axes = plt.subplots(2, 4, figsize=(21, 9), sharex=True, sharey="row")
     epocas = range(1, config.EPOCHS + 1)
-    
-    for col_idx, (nombre, _) in enumerate(constructores):
-        h = historiales[nombre]
+
+    for col_idx, (titulo_col, h, tr_acc, va_acc) in enumerate(paneles_2x4):
         best_ep = int(np.argmin(h["val_loss"])) + 1
 
-        # Fila 0: Pérdida (Loss)
         ax_l = axes[0, col_idx]
         ax_l.plot(epocas, h["loss"], color=AZUL, lw=2, label="Entrenamiento")
         ax_l.plot(epocas, h["val_loss"], color=NAVY, lw=2, label="Validación")
         ax_l.axvline(best_ep, color=GRIS, ls="--", lw=1.5, label=f"Mínimo val_loss (época {best_ep})")
-        ax_l.set_title(nombre, fontsize=12, fontweight="bold")
+        ax_l.set_title(titulo_col, fontsize=11, fontweight="bold")
         if col_idx == 0:
             ax_l.set_ylabel("Pérdida (Binary Crossentropy)")
         ax_l.grid(True, alpha=0.3)
-        ax_l.legend(loc="upper right")
+        ax_l.legend(loc="upper right", fontsize=8.5)
 
-        # Fila 1: Exactitud (Accuracy)
         ax_a = axes[1, col_idx]
-        ax_a.plot(epocas, h["accuracy"], color=AZUL, lw=2, label="Entrenamiento")
-        ax_a.plot(epocas, h["val_accuracy"], color=NAVY, lw=2, label="Validación")
+        ax_a.plot(epocas, h[tr_acc], color=AZUL, lw=2, label="Entrenamiento")
+        ax_a.plot(epocas, h[va_acc], color=NAVY, lw=2, label="Validación")
         ax_a.axvline(best_ep, color=GRIS, ls="--", lw=1.5, label=f"Época óptima ({best_ep})")
         ax_a.set_xlabel("Época")
         if col_idx == 0:
             ax_a.set_ylabel("Exactitud (Accuracy)")
         ax_a.grid(True, alpha=0.3)
-        ax_a.legend(loc="lower right")
-        
-    fig.suptitle("Diagnóstico Visual de Curvas de Aprendizaje (Pérdida y Accuracy): Comparación Keras", fontsize=14, fontweight="bold")
+        ax_a.legend(loc="lower right", fontsize=8.5)
+
+    fig.suptitle("Diagnóstico Visual de Curvas de Aprendizaje (Pérdida y Accuracy): Contraste con Umbral 0.80", fontsize=14, fontweight="bold")
     plt.tight_layout()
-    
+
     ruta_grafico = config.DIR_NOTEBOOKS / "curvas_perdida_modelos.png"
     config.DIR_NOTEBOOKS.mkdir(parents=True, exist_ok=True)
-    fig.savefig(ruta_grafico, dpi=200)
+    fig.savefig(ruta_grafico, dpi=200, bbox_inches="tight")
+    plt.close(fig)
     print(f"Gráfico guardado en: {ruta_grafico}")
     
     # 7. Selección de la Red Ganadora y Guardado del Modelo de Evaluación (80% train)
