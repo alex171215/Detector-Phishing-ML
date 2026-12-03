@@ -16,11 +16,14 @@ Ejecutar desde la carpeta proyecto3/:
 """
 import html as htmllib
 import json
+from datetime import datetime, timedelta, timezone
 
 import streamlit as st
 
 from src import config
-from src.predictor import ETIQUETAS, estado_modelos, leer_metricas, predecir_dual, umbral_red
+from src.extractor import extract_features_from_url, normalizar_url
+from src.predictor import (ETIQUETAS, cargar_red, cargar_scaler, cargar_tradicional,
+                           estado_modelos, leer_metricas, predecir_dual, umbral_red)
 
 # ==============================================================================
 # CONFIGURACIÓN DE PÁGINA
@@ -206,6 +209,7 @@ details.faq p{margin:12px 0 0;color:#2b3550;line-height:1.7;font-size:.97rem;}
 .meter-wrap .mark{position:absolute;top:-5px;height:22px;width:3px;background:var(--navy);border-radius:2px;}
 .meter-wrap .mark span{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-size:.72rem;font-weight:700;color:var(--navy);white-space:nowrap;}
 .win{display:inline-block;background:#fff4cc;color:#7a5b00;border:1px solid #f0d47a;border-radius:999px;padding:2px 10px;font-size:.75rem;font-weight:700;margin-left:8px;vertical-align:middle;}
+.res-head{margin:30px 0 -14px;font-size:.92rem;color:var(--muted);} .res-head code{color:var(--ink);font-weight:600;}
 .mnote{font-size:.83rem;color:var(--muted);margin-top:14px;line-height:1.55;}
 .det{margin-top:22px;}
 .det .res-grid{grid-template-columns:repeat(3,1fr);}
@@ -267,7 +271,7 @@ def tarjeta_veredicto(tag: str, nombre: str, clase: int | None, extra_html: str 
     else:
         es_ph = clase == 1
         v = (f'<div class="verdict {"bad" if es_ph else "ok"}"><div class="ic">{"⚠️" if es_ph else "✅"}</div><div>'
-             f'<div class="t">{"Phishing" if es_ph else "Benigna"}</div>'
+             f'<div class="t">{"Peligrosa · Phishing" if es_ph else "Segura · Benigna"}</div>'
              f'<div class="s">Clase predicha: {clase} ({ETIQUETAS[clase]})</div></div></div>')
     nota_html = f'<div class="mnote">{nota}</div>' if nota else ""
     return (f'<div class="mcard"><div class="tag">{esc(tag)}</div><div class="nm">{esc(nombre)}</div>'
@@ -292,27 +296,32 @@ if current_page == "analizar":
     EJ_PHISH = "https://bancopichincha-seguridad.webcindario.com/login.php?id=8823"
 
     if "url_input" not in st.session_state:
-        st.session_state["url_input"] = EJ_PHISH
+        st.session_state["url_input"] = ""
 
     def set_sample_url(target_url: str):
+        # Un ejemplo rellena el campo y lanza el análisis de inmediato.
         st.session_state["url_input"] = target_url
+        st.session_state["pendiente"] = True
+
+    def pedir_analisis():
+        st.session_state["pendiente"] = True
 
     md("""
-    <div class="hero-h1">Red neuronal vs modelo tradicional: analiza una URL con los dos modelos a la vez</div>
-    <div class="hero-lbl">Introduce la URL que quieres analizar</div>
+    <div class="hero-h1">¿Es seguro este enlace? Analízalo antes de abrirlo</div>
+    <div class="hero-lbl">Pega la URL que quieres revisar y presiona <b>Analizar URL</b>. La evalúan la red neuronal (modelo ganador) y el SVM gaussiano a la vez.</div>
     """)
 
     # ---------------- Formulario único ----------------
     with st.form("form_url", border=False):
         c_in, c_btn = st.columns([4, 1.3], gap="small")
         with c_in:
-            user_url = st.text_input("URL a analizar", key="url_input",
-                                     placeholder="https://ejemplo.com/...",
-                                     label_visibility="collapsed")
+            st.text_input("URL a analizar", key="url_input",
+                          placeholder="Ejemplo: https://www.mibanco.com/login",
+                          label_visibility="collapsed")
         with c_btn:
-            st.form_submit_button("Analizar con ambos modelos", type="primary", width="stretch")
+            st.form_submit_button("🔍 Analizar URL", type="primary", width="stretch", on_click=pedir_analisis)
 
-    md('<div class="try-lbl">Prueba con un ejemplo de un clic:</div>')
+    md('<div class="try-lbl">¿No tienes una URL a mano? Prueba un ejemplo:</div>')
     examples = [
         ("🚨 Phishing banco", EJ_PHISH),
         ("🚨 Falso PayPal", "https://paypa1-verify-account.weebly.com/"),
@@ -324,16 +333,35 @@ if current_page == "analizar":
         with col:
             st.button(label, key=f"ex_{label}", on_click=set_sample_url, args=(url,), width="stretch")
 
-    # ---------------- Inferencia dual ----------------
-    raw_url = (st.session_state.get("url_input") or "").strip()
-    if not (estado["red"] and estado["scaler"]):
+    # ---------------- Análisis (solo cuando el usuario lo pide) ----------------
+    modelos_ok = estado["red"] and estado["scaler"]
+    if not modelos_ok:
         st.error("Faltan archivos exportados en proyecto3/models/ (modelo_red.keras y/o scaler.joblib). "
                  "Ejecuten el notebook Proyecto3_Redes_Neuronales.ipynb para generarlos.")
-    elif not raw_url:
-        md('<div class="res-empty" style="margin-top:28px">Introduce una dirección URL para ver la predicción de ambos modelos.</div>')
-    else:
-        with st.spinner("Analizando con la red neuronal y el SVM gaussiano..."):
-            r = predecir_dual(raw_url)
+    elif st.session_state.pop("pendiente", False):
+        raw_url = (st.session_state.get("url_input") or "").strip()
+        if not raw_url:
+            st.warning("✍️ Escribe o pega una URL antes de presionar **Analizar URL**.")
+        else:
+            with st.status("🔎 Analizando la URL…", expanded=True) as estado_analisis:
+                st.write(f"**1/3** Leyendo la dirección: `{esc(normalizar_url(raw_url))}`")
+                extract_features_from_url(raw_url)
+                st.write("**2/3** Extrayendo sus 22 características y preparando los modelos…")
+                cargar_scaler(); cargar_red()
+                if estado["tradicional"]:
+                    cargar_tradicional()
+                st.write("**3/3** Consultando la red neuronal y el SVM gaussiano…")
+                r = predecir_dual(raw_url)
+                estado_analisis.update(label="✅ Análisis completado", state="complete", expanded=False)
+            st.toast("✅ Análisis completado", icon="🛡️")
+            hora = datetime.now(timezone(timedelta(hours=-5))).strftime("%H:%M:%S")
+            st.session_state["resultado"] = (r, hora)
+
+    if modelos_ok and "resultado" not in st.session_state:
+        md('<div class="res-empty" style="margin-top:28px">Aquí aparecerá el resultado cuando presiones <b>Analizar URL</b> o elijas un ejemplo.</div>')
+
+    if modelos_ok and "resultado" in st.session_state:
+        r, hora = st.session_state["resultado"]
 
         # Barra de la red: P(phishing) que entrega predict(), con la marca del umbral
         es_ph = r.clase_nn == 1
@@ -348,10 +376,11 @@ if current_page == "analizar":
                     f"({ETIQUETAS[r.clase_nn]}). Probabilidad de la clase predicha: {r.probabilidad_mostrada*100:.1f}%.")
         nota_svm = "Clase obtenida con <code>.predict()</code> sobre las mismas 22 variables escaladas con <code>scaler.joblib</code>."
 
+        md(f'<div class="res-head">Resultado para <code>{esc(r.url)}</code> · analizada a las {hora}</div>')
         md(banner_consenso(r.coinciden))
         md('<div class="duo">'
-           + tarjeta_veredicto("Modelo tradicional (RDA1)", NOMBRE_SVM, r.clase_svm, nota=nota_svm if r.clase_svm is not None else "")
-           + tarjeta_veredicto("Red neuronal (Proyecto 3)", NOMBRE_RED, r.clase_nn, extra_html=barra, nota=nota_red)
+           + tarjeta_veredicto("Modelo principal · ganador", NOMBRE_RED, r.clase_nn, extra_html=barra, nota=nota_red)
+           + tarjeta_veredicto("Modelo de referencia (RDA1)", NOMBRE_SVM, r.clase_svm, nota=nota_svm if r.clase_svm is not None else "")
            + '</div>')
 
         # Detalles legibles de la URL (no los usa el modelo; son de referencia)
