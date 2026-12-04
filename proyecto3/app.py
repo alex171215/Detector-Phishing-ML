@@ -263,6 +263,14 @@ md(f"""
 # Componentes de la comparación
 # ==============================================================================
 
+
+def _acc_red() -> str:
+    """Accuracy de prueba de la red (de cada 100), leída de metricas.json, no escrita a mano."""
+    try:
+        return f"{float(leer_metricas()['red_neuronal']['accuracy']) * 100:.0f}"
+    except Exception:
+        return "—"
+
 def tarjeta_veredicto(tag: str, nombre: str, clase: int | None, extra_html: str = "", nota: str = "") -> str:
     """Tarjeta de un modelo: badge verde (benigna) / rojo (phishing) / gris (no disponible)."""
     if clase is None:
@@ -364,7 +372,8 @@ if current_page == "analizar":
     if modelos_ok and "resultado" in st.session_state:
         r, hora = st.session_state["resultado"]
 
-        # Barra de la red: P(phishing) que entrega predict(), con la marca del umbral
+        # Barra de la red: p = P(phishing) que entrega predict(), con la marca del umbral.
+        # La nota muestra la probabilidad de la clase predicha: p si es phishing, 1 - p si es benigna.
         es_ph = r.clase_nn == 1
         color = "var(--bad)" if es_ph else "var(--ok)"
         p100, u100 = r.prob_clase_1 * 100, r.umbral * 100
@@ -374,10 +383,10 @@ if current_page == "analizar":
                  f'<div class="mark" style="left:calc({u100:.1f}% - 1.5px)"><span>alerta desde {u100:.0f}%</span></div></div>')
         if es_ph:
             nota_red = (f"El riesgo ({p100:.1f}%) supera el límite de alerta ({u100:.0f}%), por eso el enlace se marca como peligroso. "
-                        f"Seguridad del modelo en este resultado: {r.probabilidad_mostrada*100:.1f}%.")
+                        f"Probabilidad que la red da a este resultado: {r.probabilidad_mostrada*100:.1f}%.")
         else:
             nota_red = (f"El riesgo ({p100:.1f}%) está por debajo del límite de alerta ({u100:.0f}%), por eso el enlace se considera seguro. "
-                        f"Seguridad del modelo en este resultado: {r.probabilidad_mostrada*100:.1f}%.")
+                        f"Probabilidad que la red da a este resultado: {r.probabilidad_mostrada*100:.1f}%.")
         nota_svm = "Este modelo da una segunda opinión: indica si el enlace es seguro o peligroso, sin calcular un porcentaje."
 
         md(f'<div class="res-head">Resultado para <b>{esc(r.url)}</b> · analizada a las {hora}</div>')
@@ -410,7 +419,7 @@ if current_page == "analizar":
                          width="stretch", hide_index=True)
 
     # ---------------- Contenido informativo ----------------
-    md("""
+    md(f"""
     <div class="toc">
       <a href="#como" target="_self">¿Cómo funciona?</a>
       <a href="#que-no" target="_self">Limitaciones</a>
@@ -432,7 +441,7 @@ if current_page == "analizar":
       <details class="faq"><summary>¿Qué significa el nivel de riesgo?</summary><p>Es la probabilidad, de 0 % a 100 %, de que el enlace sea phishing según la red neuronal. Cuanto más alto, más sospechoso.</p></details>
       <details class="faq"><summary>¿Por qué la alerta empieza en 80 %?</summary><p>Probamos distintos límites y el 80 % fue el que mejor equilibra dos cosas: detectar los enlaces peligrosos y no alarmar con sitios que en realidad son seguros.</p></details>
       <details class="faq"><summary>¿Qué hago si los dos modelos no coinciden?</summary><p>Trata el enlace con precaución: no ingreses datos y verifica el sitio por un canal oficial.</p></details>
-      <details class="faq"><summary>¿Qué tan confiable es?</summary><p>En pruebas con más de 23.000 enlaces que los modelos nunca habían visto, la red neuronal acertó en 97 de cada 100. Puedes ver el detalle en <b>Modelos y métricas</b>.</p></details>
+      <details class="faq"><summary>¿Qué tan confiable es?</summary><p>En pruebas con más de 23.000 enlaces que los modelos nunca habían visto, la red neuronal acertó en {_acc_red()} de cada 100. Puedes ver el detalle en <b>Modelos y métricas</b>.</p></details>
     </div>
     """)
 
@@ -522,7 +531,7 @@ elif current_page == "modelos":
     if img.exists():
         md('<div class="sec"><h2>Cómo aprendieron las redes</h2>'
            '<p>Estas gráficas muestran cómo mejoró cada red durante su entrenamiento. La red ganadora (32-16-1) '
-           'alcanzó su mejor punto en la vuelta 44, y con la alerta en 80 % supera el 97 % de aciertos.</p></div>')
+           f'alcanzó su mejor punto en la vuelta {mejor_ep}, y con la alerta en {umbral_red()*100:.0f} % llega al {_acc_red()} % de aciertos.</p></div>')
         st.image(str(img), width="stretch")
 
 # ==============================================================================

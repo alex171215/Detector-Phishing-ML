@@ -3,7 +3,7 @@
 # scikit-learn fijado: scaler.joblib y modelo_tradicional.joblib se exportaron con 1.9.1;
 # con otra versión pueden no cargar.
 streamlit>=1.50
-tensorflow>=2.15.0
+tensorflow>=2.16  # Keras 3: necesario para cargar modelo_red.keras
 scikit-learn==1.9.1
 pandas
 numpy

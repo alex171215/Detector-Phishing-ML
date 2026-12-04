@@ -1,5 +1,9 @@
 # 🛡️ PhishGuard: detector de phishing en URLs con Machine Learning
 
+> ### 📌 Proyecto 3 (Redes Neuronales vs Modelo Tradicional)
+> Todo el Proyecto 3 está en la carpeta **[`proyecto3/`](proyecto3/)**: notebook (`proyecto3/notebooks/Proyecto3_Redes_Neuronales.ipynb`), app web (`proyecto3/app.py`), modelos exportados, `metricas.json`, `requirements.txt` e instrucciones en **[`proyecto3/README.md`](proyecto3/README.md)**.
+> El resto de este README describe el Proyecto 1 (RDA1), del que parte el Proyecto 3.
+
 Sistema que clasifica URLs como **benignas (0)** o **phishing (1)** a partir de sus características léxicas y estructurales. Compara tres modelos de scikit-learn (Regresión Logística, SVM lineal y SVM gaussiano) y despliega el ganador en una aplicación web con **Streamlit**.
 
 *Proyecto académico de Inteligencia Artificial (Semestre 6): clasificación supervisada y ciberseguridad.*
